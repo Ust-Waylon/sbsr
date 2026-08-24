@@ -9,19 +9,22 @@ import numpy as np
 from .methods import (
     evaluate_with_rasc,
     evaluate_with_lcsc,
+    evaluate_with_naive,
+    evaluate_with_naive_ts,
 )
 
 METHOD_LABELS = {
     'rasc': 'RASC', 'lcsc': 'LCSC',
+    'naive': 'Naive', 'naive_ts': 'Naive-TS',
 }
 
-VALID_METHODS = {'rasc', 'lcsc'}
+VALID_METHODS = {'rasc', 'lcsc', 'naive', 'naive_ts'}
 
 
 def print_summary_table(method_results, fixed_k):
     headers = [
-        "Method", "Coverage", "Avg size", "Median size", "Largest size",
-        "Minimal size", f"PDC@{fixed_k}", f"QGap@{fixed_k}",
+        "Method", "Coverage", "Avg size", "p25", "Median", "p75",
+        "Min", "Max", f"PDC@{fixed_k}", f"QGap@{fixed_k}",
     ]
     rows = []
     for method_name, results in method_results:
@@ -29,9 +32,11 @@ def print_summary_table(method_results, fixed_k):
             method_name,
             f"{results['coverage'] * 100:.2f}%",
             f"{results['avg_set_size']:.2f}",
+            f"{results['p25_set_size']:.1f}",
             f"{results['median_set_size']:.1f}",
-            str(results["max_set_size"]),
+            f"{results['p75_set_size']:.1f}",
             str(results["min_set_size"]),
+            str(results["max_set_size"]),
             f"{results['pdc']:.4f}",
             f"{results['qgap']:.4f}",
         ])
@@ -50,22 +55,12 @@ def print_summary_table(method_results, fixed_k):
         print(format_row(row))
 
 
-def run_set_rec_methods(model, train_loader, cal_loader, test_loader, device, args):
-    """Run selected set recommendation methods on the given model and dataloaders.
+def run_set_rec_methods(model, train_loader, val_loader, cal_loader, test_loader, device, args):
+    """Run selected set recommendation methods.
 
-    Args:
-        model: trained PyTorch model with forward().
-        train_loader: DataLoader for training split (unused, kept for interface compat).
-        cal_loader: DataLoader for calibration split.
-        test_loader: DataLoader for test split.
-        device: torch device.
-        args: namespace with configuration fields
-            (alpha, methods, fixed_k, lambda_, k_reg, save_sets, etc.).
-
-    Returns:
-        List of (method_label, results_dict) tuples.
+    Temperature is fit on val_loader. The calibration loader is used only for gamma.
     """
-    selected_methods = {m.strip().lower() for m in args.methods.split(',') if m.strip()}
+    selected_methods = {m.strip().lower().replace('-', '_') for m in args.methods.split(',') if m.strip()}
     unknown = selected_methods - VALID_METHODS
     if unknown:
         raise ValueError(f'Unknown methods requested: {sorted(unknown)}')
@@ -73,16 +68,28 @@ def run_set_rec_methods(model, train_loader, cal_loader, test_loader, device, ar
     smoothed = getattr(args, 'smoothed', True)
     alpha = args.alpha
     fixed_k = args.fixed_k
+    temperature = getattr(args, 'temperature_override', None)
 
     dispatch = {
         'rasc': lambda: evaluate_with_rasc(
-            model, cal_loader, test_loader, device,
+            model, val_loader, cal_loader, test_loader, device,
             alpha=alpha, lambda_=args.lambda_, k_reg=args.k_reg,
             fixed_k=fixed_k, verbose=True, smoothed=smoothed,
+            temperature=temperature,
         ),
         'lcsc': lambda: evaluate_with_lcsc(
-            model, cal_loader, test_loader, device,
+            model, val_loader, cal_loader, test_loader, device,
             alpha=alpha, fixed_k=fixed_k, verbose=True,
+            temperature=temperature,
+        ),
+        'naive': lambda: evaluate_with_naive(
+            model, test_loader, device,
+            alpha=alpha, fixed_k=fixed_k, verbose=True,
+        ),
+        'naive_ts': lambda: evaluate_with_naive_ts(
+            model, val_loader, test_loader, device,
+            alpha=alpha, fixed_k=fixed_k, verbose=True,
+            temperature=temperature,
         ),
     }
 
@@ -97,7 +104,8 @@ def run_set_rec_methods(model, train_loader, cal_loader, test_loader, device, ar
             method_results.append((label, results))
 
             if save_sets is not None:
-                np.save(save_sets, np.array(prediction_sets, dtype=object), allow_pickle=True)
-                print(f'Prediction sets saved to {save_sets}')
+                out = save_sets if len(selected_methods) == 1 else f'{save_sets}.{method_name}'
+                np.save(out, np.array(prediction_sets, dtype=object), allow_pickle=True)
+                print(f'Prediction sets saved to {out}')
 
     return method_results

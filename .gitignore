@@ -3,3 +3,7 @@ __pycache__/
 .memmap/
 
 saved_models/
+results/
+AGENTS.md
+exp_todo.md
+experiments/prepare_valid.py

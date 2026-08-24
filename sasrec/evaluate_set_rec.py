@@ -46,10 +46,11 @@ def build_parser():
     parser.add_argument('--fixed-k', type=int, default=20, help='k for top-k predictions')
     parser.add_argument(
         '--methods', type=str, default='rasc,lcsc',
-        help='comma-separated methods: rasc,lcsc',
+        help='comma-separated methods: rasc,lcsc,naive,naive_ts',
     )
     parser.add_argument('--save-sets', type=str, default=None, help='path to save prediction sets as .npy')
     parser.add_argument('--no-smoothed', action='store_true', help='disable smoothed CP')
+    parser.add_argument('--temperature', type=float, default=None, help='override T (default: fit on validation)')
     return parser
 
 
@@ -57,13 +58,17 @@ def main():
     parser = build_parser()
     args = parser.parse_args()
     args.smoothed = not args.no_smoothed
+    args.temperature_override = args.temperature
     print(args)
 
     dataset_dir = Path(args.dataset_dir)
     print(f'reading dataset from {dataset_dir}')
-    train_sessions, cal_sessions, test_sessions, num_items = read_dataset(dataset_dir)
+    train_sessions, valid_sessions, cal_sessions, test_sessions, num_items = read_dataset(dataset_dir)
+    if valid_sessions is None:
+        raise FileNotFoundError(f'{dataset_dir / "valid.txt"} is required to fit T')
 
     train_set = AugmentedDataset(train_sessions)
+    val_set = AugmentedDataset(valid_sessions)
     cal_set = AugmentedDataset(cal_sessions)
     test_set = AugmentedDataset(test_sessions)
 
@@ -72,6 +77,7 @@ def main():
         num_workers=args.num_workers, collate_fn=collate_fn, pin_memory=True,
     )
     train_loader = DataLoader(train_set, **loader_kwargs)
+    val_loader = DataLoader(val_set, **loader_kwargs)
     cal_loader = DataLoader(cal_set, **loader_kwargs)
     test_loader = DataLoader(test_set, **loader_kwargs)
 
@@ -93,7 +99,7 @@ def main():
     model.to(device)
 
     method_results = run_set_rec_methods(
-        model, train_loader, cal_loader, test_loader, device, args,
+        model, train_loader, val_loader, cal_loader, test_loader, device, args,
     )
     print_summary_table(method_results, fixed_k=args.fixed_k)
 

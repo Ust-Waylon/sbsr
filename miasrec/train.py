@@ -116,7 +116,7 @@ def main():
 
     dataset_dir = Path(args.dataset_dir)
     print(f'reading dataset from {dataset_dir}')
-    train_sessions, cal_sessions, test_sessions, num_items = read_dataset(dataset_dir)
+    train_sessions, _file_valid, cal_sessions, test_sessions, num_items = read_dataset(dataset_dir)
 
     if args.valid_split is not None:
         num_valid = int(len(train_sessions) * args.valid_split)

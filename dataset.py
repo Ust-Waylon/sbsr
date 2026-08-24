@@ -24,6 +24,8 @@ def read_sessions(filepath):
 
 def read_dataset(dataset_dir):
     train_sessions = read_sessions(dataset_dir / 'train.txt')
+    valid_path = dataset_dir / 'valid.txt'
+    valid_sessions = read_sessions(valid_path) if valid_path.exists() else None
     cal_path = dataset_dir / 'calibration.txt'
     if cal_path.exists():
         cal_sessions = read_sessions(cal_path)
@@ -32,7 +34,7 @@ def read_dataset(dataset_dir):
     test_sessions = read_sessions(dataset_dir / 'test.txt')
     with open(dataset_dir / 'num_items.txt', 'r') as f:
         num_items = int(f.readline())
-    return train_sessions, cal_sessions, test_sessions, num_items
+    return train_sessions, valid_sessions, cal_sessions, test_sessions, num_items
 
 
 class AugmentedDataset:
