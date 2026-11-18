@@ -1,6 +1,6 @@
 # SBSR
 
-Implementation of **"From Top-k Ranked Lists to Adaptive-Size Sets: Calibrated Session-Based Set Recommendation"**.
+Implementation of **"From Fixed Top-k Lists to Adaptive-Size Sets: Calibrated Session-Based Set Recommendation"**.
 
 This repository converts a frozen session-based recommender into a set-valued recommender. Instead of returning the same top-*K* list for every session, the methods output a variable-size set whose size can track session difficulty, under a user-specified hit-rate target.
 
